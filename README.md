@@ -1,4 +1,4 @@
- The frontend of SGarden platform.
+The frontend of SGarden platform.
 
 ## Prerequisites
 
