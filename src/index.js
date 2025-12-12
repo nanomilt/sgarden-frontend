@@ -75,6 +75,10 @@ const theme = createTheme({
 	},
 });
 
+// VULNERABILITY 1: No X-Frame-Options (DETECTABLE)
+// Missing: useEffect to check if in iframe and break out
+
+// VULNERABILITY 2: Accepting postMessage from any origin (DETECTABLE)
 const App = () => {
 	const location = useLocation();
 	const [authenticated, setAuthenticated] = useState(false);
@@ -82,6 +86,42 @@ const App = () => {
 	useEffect(() => {
 		setAuthenticated(jwt.isAuthenticated());
 	}, [location]);
+	
+	// VULNERABILITY 3: postMessage listener without origin validation (DETECTABLE)
+	useEffect(() => {
+		const handleMessage = (event) => {
+			// CRITICAL: No origin check - scanners can detect this pattern
+			// Should be: if (event.origin !== 'https://trusted-domain.com') return;
+			
+			console.log('Received message from:', event.origin);
+			console.log('Message data:', event.data);
+			
+			// VULNERABILITY 4: Executing commands from postMessage (DETECTABLE)
+			if (event.data.action === 'login') {
+				const { username, password } = event.data;
+				// Auto-login from postMessage
+			}
+			
+			if (event.data.action === 'navigate') {
+				window.location.href = event.data.url;
+			}
+			
+			if (event.data.action === 'setToken') {
+				jwt.setToken(event.data.token);
+			}
+			
+			// VULNERABILITY 5: Sending sensitive data to any origin (DETECTABLE)
+			if (event.data.action === 'getToken') {
+				event.source.postMessage({
+					token: jwt.getToken(),
+					user: jwt.decode()
+				}, '*'); // Wildcard origin!
+			}
+		};
+		
+		window.addEventListener('message', handleMessage);
+		return () => window.removeEventListener('message', handleMessage);
+	}, []);
 
 	return (
 		<StyledEngineProvider injectFirst>

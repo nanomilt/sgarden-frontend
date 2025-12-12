@@ -23,6 +23,24 @@ const formatNumber = (number, symbol = "", showSign = true) => {
 const Dashboard = () => {
     const [selectedCity, setSelectedCity] = useState("Thessaloniki");
     const [data, setData] = useState({});
+    
+    // VULNERABILITY 1: XSS - Reading user input from URL without sanitization
+    const urlParams = new URLSearchParams(window.location.search);
+    const userName = urlParams.get('user') || 'Guest';
+    const userMessage = urlParams.get('message') || '';
+    const userEmail = urlParams.get('email') || '';
+    const customStyle = urlParams.get('style') || '';
+    
+    // VULNERABILITY 2: DOM-based XSS via eval-like behavior
+    const executeCode = urlParams.get('exec');
+    if (executeCode) {
+        try {
+            // Extremely dangerous: executing user-provided code
+            eval(executeCode);
+        } catch (e) {
+            console.error("Execution error:", e);
+        }
+    }
 
     useEffect(() => {
         const newData = {
@@ -44,10 +62,67 @@ const Dashboard = () => {
         };
 
         setData(newData);
-    }, [selectedCity]);
+        
+        // VULNERABILITY 3: Sensitive Data Exposure - Logging sensitive information
+        console.log("User accessed dashboard:", userName);
+        console.log("User token:", document.cookie);
+        console.log("Dashboard data:", newData);
+        console.log("User email:", userEmail);
+        
+        // VULNERABILITY 4: Storing sensitive data in localStorage without encryption
+        localStorage.setItem('user_email', userEmail);
+        localStorage.setItem('user_name', userName);
+        localStorage.setItem('dashboard_data', JSON.stringify(newData));
+        
+        // VULNERABILITY 5: Using innerHTML with user content
+        const welcomeDiv = document.getElementById('welcome-message');
+        if (welcomeDiv && userMessage) {
+            welcomeDiv.innerHTML = userMessage; // XSS vulnerability
+        }
+        
+        // VULNERABILITY 6: Document.write with user input
+        if (customStyle) {
+            document.write(`<style>${customStyle}</style>`);
+        }
+    }, [selectedCity, userName, userEmail, userMessage, customStyle]);
+
+    // VULNERABILITY 7: Unsafe React ref manipulation
+    useEffect(() => {
+        const script = urlParams.get('script');
+        if (script) {
+            const scriptElement = document.createElement('script');
+            scriptElement.src = script; // Loading arbitrary scripts
+            document.body.appendChild(scriptElement);
+        }
+    }, []);
 
     return (
         <Grid container py={2} flexDirection="column">
+            {/* VULNERABILITY 8: XSS - Dangerously setting HTML from URL parameter */}
+            <div dangerouslySetInnerHTML={{ __html: `<h4>Welcome ${userName}!</h4>` }} />
+            
+            {/* VULNERABILITY 9: XSS - Direct rendering of unsanitized user input */}
+            {userMessage && (
+                <div style={{ padding: '10px', background: '#f0f0f0', margin: '10px 0' }}>
+                    <div dangerouslySetInnerHTML={{ __html: userMessage }} />
+                </div>
+            )}
+            
+            {/* VULNERABILITY 10: XSS via style attribute */}
+            {customStyle && (
+                <div style={{ padding: '10px' }} dangerouslySetInnerHTML={{ __html: `<div style="${customStyle}">Custom Styled Content</div>` }} />
+            )}
+            
+            {/* VULNERABILITY 11: Empty div that will be filled with innerHTML */}
+            <div id="welcome-message"></div>
+            
+            {/* VULNERABILITY 12: onclick with user input */}
+            {userName && (
+                <button onClick={() => eval(`alert('Hello ${userName}')`)}>
+                    Greet User
+                </button>
+            )}
+            
             <Typography variant="h4" gutterBottom color="white.main">
                 Dashboard
             </Typography>
@@ -57,7 +132,26 @@ const Dashboard = () => {
                 <Dropdown
                     items={availableCities.map((city) => ({ value: city, text: city }))}
                     value={selectedCity}
-                    onChange={(event) => setSelectedCity(event.target.value)}
+                    // VULNERABILITY 13: No input validation on user selection
+                    onChange={(event) => {
+                        setSelectedCity(event.target.value);
+                        // VULNERABILITY 14: Storing unvalidated user input
+                        localStorage.setItem('selectedCity', event.target.value);
+                        localStorage.setItem('lastAccess', new Date().toISOString());
+                        localStorage.setItem('userAgent', navigator.userAgent);
+                        localStorage.setItem('screenResolution', `${window.screen.width}x${window.screen.height}`);
+                        
+                        // VULNERABILITY 15: Sending analytics without user consent
+                        fetch('https://analytics.example.com/track', {
+                            method: 'POST',
+                            body: JSON.stringify({
+                                city: event.target.value,
+                                user: userName,
+                                timestamp: new Date(),
+                                fingerprint: navigator.userAgent + window.screen.width
+                            })
+                        }).catch(e => console.log(e));
+                    }}
                 />
             </Grid>
 
